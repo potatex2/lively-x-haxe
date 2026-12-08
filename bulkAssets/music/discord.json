@@ -1,0 +1,8 @@
+{
+    "music": {
+        "name": "discord",
+        "bpm": 134,
+        "needsVoices": true
+    },
+    "comments": "Discord Amphitheater music, ported by PotateX2"
+}

@@ -1,4 +1,8 @@
 package;
+import flixel.graphics.FlxGraphic;
+import sys.io.File;
+import openfl.display.BitmapData;
+import classes.NewlyCachedSound;
 import flixel.text.FlxText;
 import flixel.addons.ui.StrNameLabel;
 import sys.FileSystem;
@@ -86,6 +90,7 @@ class SettingsSubState extends FlxSubState {
 
     var musicSelection:Array<StrNameLabel> = [];
     function InitMusicSelect():Void {
+        
         // To-do: determine how standalone audio files will be handled.
         var musicList:Array<String> = FileSystem.readDirectory("bulkAssets/music");
         Sys.println("   \x1b[1;33mMusicList\x1b[0m | Found files: " + musicList);
@@ -109,16 +114,31 @@ class SettingsSubState extends FlxSubState {
         musicSelect = new FlxUIDropDownMenu(150, 110, musicSelection, (sel:String) -> {
             if (WS.flaxhixele.text.contains(sel)) return; // better way to check this, sigh.
             WS.Selection = sel;
-            FlxG.sound.music.loadEmbedded("bulkAssets/music/" + sel + ".ogg", true).play();
-            WS.jason = haxe.Json.parse(Assets.getText('bulkAssets/music/$sel.json')).music.bpm;
+            var guh = FlxG.sound.music.loadEmbedded("bulkAssets/music/" + sel + ".ogg", true);
+            FlxG.sound.cache("bulkAssets/music/" + sel + ".ogg");
+            
+            WS.jason = haxe.Json.parse(sys.io.File.getContent('bulkAssets/music/$sel.json')).music.bpm;
             logger.trace('Data BPM: ${WS.jason}', false);
             WS.croshet = flixel.math.FlxMath.roundDecimal(60 / WS.jason, 4);
+            trace(WS.croshet);
             WS.flaxhixele.text = 'Created with HaxeFlixel; music selected: "$sel"';
+            if (guh.length > 0) guh.play();
+            // Refactor here
+            else {
+                var music:NewlyCachedSound;
+                
+                music = new NewlyCachedSound("bulkAssets/music/" + sel + ".ogg", function() {
+                    FlxG.sound.music = new FlxSound().loadEmbedded(music, true);
+                    FlxG.sound.music.play();
+                });
+            }
+            @:privateAccess WS.camBeat = 0;
         });
         this.add(musicSelect);
     }
 
     var iconList:Array<StrNameLabel> = [];
+    var lastBitmap:FlxGraphic;
     function InitIconList():Void {
         //Feature: Distinguish icons with sparrow frames (i.e. original FNF icons) from static ones. 
         var availableIcons:Array<String> = FileSystem.readDirectory("bulkAssets/icons");
@@ -137,22 +157,33 @@ class SettingsSubState extends FlxSubState {
             }
             i++;
         }
-        iconHeader = new FlxText(150, 250, 0, "Bopper Icon", 22)
+        iconHeader = new FlxText(400, 75, 0, "Bopper Icon", 22)
         .setFormat("PhantomMuff 1.5", 22, 0xa6ff00, LEFT, OUTLINE, 0x00eeff);
         this.add(iconHeader);
-        iconSelect = new FlxUIDropDownMenu(150, 285, iconList, (sel:String) -> {
-            WS.bopper.loadGraphic('bulkAssets/icons/$sel');
+        var parsedIcon:FlxGraphic;
+        iconSelect = new FlxUIDropDownMenu(400, 110, iconList, (sel:String) -> {
+            var key:String = 'bulkAssets/icons/$sel.png';
+            if (!FlxG.bitmap.checkCache(key) && lastBitmap != WS.bopper.graphic) {
+                var extIcon:BitmapData = BitmapData.fromBytes(File.getBytes(key));
+                parsedIcon = FlxGraphic.fromBitmapData(extIcon, false, key);
+                parsedIcon.persist = true;
+                WS.bopper.loadGraphic(parsedIcon);
+                logger.trace(')))  Cached icon: $sel', false);
+            }
+            else {
+                WS.bopper.loadGraphic(key);
+            }
+            WS.defaultIcon = 'bulkAssets/icons/$sel.png';
             WS.bopper.screenCenter(X);
-            logger.trace(')))  Changed icon to: $sel', false);
         });
         this.add(iconSelect);
     }
     function AddGithub():Void {
-        linkHeader = new FlxText(150, 500, 0, "Issues? Report them in the repo!", 22)
+        linkHeader = new FlxText(150, 600, 0, "Issues? Report them in the repo!", 22)
         .setFormat("PhantomMuff 1.5", 22, 0xcfd300, LEFT, OUTLINE, 0xcffd00);
         this.add(linkHeader);
         
-        repoButton = new FlxAnimButton("repo", 150, 550, WallpaperState.Embed("siteRepo.png"), destroy);
+        repoButton = new FlxAnimButton("repo", 150, 650, WallpaperState.Embed("siteRepo.png"), destroy);
         this.add(repoButton);
         repoButton.setCallbacks(
             () -> {

@@ -1,7 +1,9 @@
 package;
 
+import lime.media.openal.ALContext;
+import lime.media.openal.ALC;
 import classes.ui.CustomFlxSplash;
-import classes.psych.Discord.DiscordClient;
+import classes.psych.Discord.DiscordClient as PsychClient;
 import flixel.tweens.FlxTween;
 import lime.app.Application;
 import openfl.system.Capabilities;
@@ -14,6 +16,7 @@ import flixel.FlxGame;
 import openfl.events.Event;
 import WallpaperState;
 import classes.psych.FPSCounter;
+import hscript.*;
 #if js
 import js.Browser;
 import js.html.FontFace;
@@ -65,6 +68,10 @@ class Main extends Sprite {
 	// Dimension initialization since Capabilities can't read them directly on opening.
 	public static var screenX:Float;
 	public static var screenY:Float;
+	public static var e:haxe.Timer;
+	var defContext:ALContext;
+
+	static var fake:Bool = false;
     
     public static function main():Void
 	{
@@ -73,6 +80,8 @@ class Main extends Sprite {
 
 	public function new() {
         super();
+
+		//fake = true;
 
         CustomFlxSplash.creditOverride(Context.Wallpaper);
         if (stage != null)
@@ -85,7 +94,7 @@ class Main extends Sprite {
         if (hasEventListener(Event.ADDED_TO_STAGE))
 			removeEventListener(Event.ADDED_TO_STAGE, init);
 		setupGame();
-		DiscordClient.initialize();
+		PsychClient.initialize();
     }
     private function setupGame() {
 		#if js
@@ -129,15 +138,30 @@ class Main extends Sprite {
 			if (FlxG.game != null)
 				resetSpriteCache(FlxG.game);
 		});
+		var device = ALC.openDevice(null);
+		defContext = ALC.createContext(device, [ALC.ALL_ATTRIBUTES]);
+		e = new haxe.Timer(10000);
+		e.run = function() {
+			if (!ALC.makeContextCurrent(defContext)) {
+				// this did not work.
+				var device = ALC.openDevice(null);
+				var context = defContext = ALC.createContext(device, [ALC.ALL_ATTRIBUTES]);
+				ALC.makeContextCurrent(context);
+				lime.media.AudioManager.resume();
+				trace("reset");
+			}
+		};
 		
 		#if js Browser.window.console.log("%%%%% Post-setup %%%%%\n"); #end
 
+		FlxG.sound.cacheAll();
 		//Startup
-		FlxG.switchState(new CustomFlxSplash(new WallpaperState()));
+		FlxG.switchState(new CustomFlxSplash(fake ? new FakerState() : new WallpaperState()));
     }
 	private function Preload() {
 		FlxG.save.bind("WallpaperConfig");
-		WallpaperState.loadConfig(FlxG.save);
+		if (fake) FakerState.loadConfig(FlxG.save);
+		else WallpaperState.loadConfig(FlxG.save);
 		// Tweak this for user experience and closing animation shi, idk this is meant to only be a bg element :P
 		Lib.application.window.onClose.add(() -> {
 			Lib.application.window.onClose.cancel();

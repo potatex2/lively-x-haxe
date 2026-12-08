@@ -1,3 +1,4 @@
+import classes.NewlyCachedSound;
 import flixel.util.FlxColor;
 import classes.ui.ExternLogger;
 import openfl.events.MouseEvent;
@@ -17,6 +18,8 @@ import js.Browser;
 #elseif sys
 import sys.io.Process;
 import sys.FileSystem;
+import classes.psych.Discord;
+import classes.psych.Discord.DiscordClient as PsychDiscord;
 #end
 import flixel.FlxState;
 import flixel.FlxSprite as Img;
@@ -28,7 +31,6 @@ import classes.psych.Bar;
 import classes.FlxDynamics;
 import flixel.tweens.*;
 import flixel.text.FlxText;
-import classes.psych.Discord;
 import flixel.addons.display.FlxBackdrop as BG;
 import SettingsSubState as SSS;
 #if cpp
@@ -83,13 +85,15 @@ class WallpaperState extends FlxState {
     public static var BottomPos:Float;
     #end
 
-    var startBop:Bool = false;
+    static var startBop:Bool = false;
     public static var jason:Float;
     public static var croshet:Float;
     var realTime:FlxText;
     var musicProg:Bar;
+    public static var music:NewlyCachedSound;
     var mute:FlxGroupButton;
     var bopPrefs:Bool = true;
+    public static var crochetTimer:FlxTimer;
     static var afkTime:Int = 0;
 
     // Windows
@@ -158,7 +162,9 @@ class WallpaperState extends FlxState {
 
         //Optimize soon.
         backendRPC = Json.parse(Assets.getText("bulkAssets/config.json")).backend.idleRPC;
-        DiscordClient.changePresence(backendRPC.details, backendRPC.state);
+        PsychDiscord.changePresence(backendRPC.details, backendRPC.state);
+
+        Main.e.run();
     }
 
     override function create() {
@@ -188,10 +194,6 @@ class WallpaperState extends FlxState {
         bgGoofy.velocity.set(50, 25); // Yes it does, Flixel. Yes. It. Does.
         FlxTween.tween(bgGoofy, {alpha: 0.25}, 1.4, {ease: FlxEase.quartInOut});
 
-        FlxG.sound.music = new FlxSound().loadEmbedded('bulkAssets/music/$Selection.ogg', true).play();
-        FlxG.sound.music.volume = 0;
-        FlxTween.tween(FlxG.sound.music, {volume: 1}, 2);
-
         camHUD = new HUD();
         FlxG.cameras.add(camHUD, false);
         camHUD.bgColor.alpha = 0; // Yes. It. Does.
@@ -215,7 +217,17 @@ class WallpaperState extends FlxState {
         bopper.y = FlxG.height / 2 - bopper.height/2;
         bopper.alpha = 0;
         add(bopper);
-        //bopper.cameras = [camHUD];
+
+        // Music components
+
+        jason = Json.parse(sys.io.File.getContent('bulkAssets/music/$Selection.json')).music.bpm;
+        SSS.logger.trace("   $$$$$ Data BPM: " + jason, false);
+        croshet = FlxMath.roundDecimal(60 / jason, 8);
+        FlxTween.tween(bopper, {alpha: 1, x: FlxG.width/2 - bopper.width/2}, 1.7, {ease: FlxEase.sineOut, onComplete: (_) -> startBop = true});
+        bopper.angle = 10;
+        FlxTween.tween(bopper, {angle: -10}, 1.3, {ease: FlxEase.sineInOut, onComplete: (_) -> startBop = true, type: 4});
+        
+        music = InitMusic();
 
         // target stuff...
         var TargetWidth:Float = jsOrWin(FlxG.width /2, FlxG.width - 10);
@@ -273,11 +285,11 @@ class WallpaperState extends FlxState {
         FlxTween.tween(afkNote, {alpha: 1}, 1.4, {ease: FlxEase.sineInOut});
         #end
 
-        silly = new FlxText(FlxG.width /2, jsOrWin(realTime.y + 60, FlxG.height * 0.6), 400, "Time since AFK: ", 20);
+        silly = new FlxText(FlxG.width /2, jsOrWin(realTime.y + 60, FlxG.height * 0.3), 400, "Time since AFK: ", 20);
         silly.alignment = "center";
         silly.x -= silly.fieldWidth / 2;
         silly.alpha = 0.001;
-        silly.setFormat("PhantomMuff 1.5", 20, 0xff00ade2, "center");
+        silly.setFormat("PhantomMuff 1.5", 30, 0xff00ade2, "center");
         add(silly);
         silly.cameras = [camHUD];
         FlxTween.tween(silly, {alpha: 1}, 1.4, {ease: FlxEase.sineInOut});
@@ -295,12 +307,7 @@ class WallpaperState extends FlxState {
         add(musicProg);
         FlxTween.tween(musicProg, {alpha: 0.7}, 1.4, {ease: FlxEase.sineInOut});
         */
-        jason = Json.parse(Assets.getText('bulkAssets/music/$Selection.json')).music.bpm;
-        SSS.logger.trace("   $$$$$ Data BPM: " + jason, false);
-        croshet = FlxMath.roundDecimal(60 / jason, 4);
-        FlxTween.tween(bopper, {alpha: 1, x: FlxG.width/2 - bopper.width/2}, 1.7, {ease: FlxEase.sineOut, onComplete: (_) -> startBop = true});
-        bopper.angle = 10;
-        FlxTween.tween(bopper, {angle: -10}, 1.3, {ease: FlxEase.sineInOut, type: 4});
+
         /*
         mute = new FlxGroupButton("music", musicProg.barWidth + 30, FlxG.height - 30, new FlxAnimButton(
             "toggleMusic", 0, 0, "bulkAssets/musicIcon.png", null
@@ -344,14 +351,14 @@ class WallpaperState extends FlxState {
 
         afkNote = new openfl.text.TextField();
 		afkNote.x = Capabilities.screenResolutionX / 2 - afkNote.width / 2;
-		afkNote.y = Capabilities.screenResolutionY / 2 + 60;
+		afkNote.y = Capabilities.screenResolutionY / 10 + 30;
         
 		afkNote.selectable = false;
         afkNote.type = openfl.text.TextFieldType.DYNAMIC;
-		afkNote.defaultTextFormat = new openfl.text.TextFormat("PhantomMuff 1.5", 30, 0xff00ff2a);
+		afkNote.defaultTextFormat = new openfl.text.TextFormat("PhantomMuff 1.5", 40, 0xff00ff2a);
 		afkNote.autoSize = CENTER;
 		afkNote.multiline = true;
-		afkNote.text = "lorem ipsum";
+		afkNote.text = "";
         openfl.Lib.current.addChild(afkNote);
 
         updateNote = new FlxAnimButton("Update AFK", FlxG.width / 4, 0, Embed("reload.png"));
@@ -365,6 +372,7 @@ class WallpaperState extends FlxState {
                 FlxG.sound.play("bulkAssets/sound/clickOut.ogg");
                 var hasOneDrive:Bool = FileSystem.exists(Sys.getEnv("ONEDRIVECONSUMER") + '\\Desktop\\AFKNote.px2');
                 noteProps = cast Json.parse(sys.io.File.getContent(Sys.getEnv(hasOneDrive ? "ONEDRIVECONSUMER" : "USERPROFILE") + '\\Desktop\\AFKNote.px2'));
+                //nts: jovi's windows has 桌面 after OneDrive, find localization fix
                 afkNote.text = noteProps.afkNote;
                 afkNote.textColor = FlxColor.fromString(noteProps?.color ?? "0xff00ff2a");
                 updateNote.scale.x = 1;
@@ -552,19 +560,21 @@ class WallpaperState extends FlxState {
         untyped __cpp__("
             SetCursorPos(x, y);
         ");
+        
+        
     }
     // Focus Handlers end
     #end
 
-    var boopWay:Bool = true;
-    var delayy:Bool = false;
-    var camBeat:Int;
-    var secondsTotal:Float;
+    static var boopWay:Bool = true;
+    static var camBeat:Int;
+    static var secondsTotal:Float;
 
     var timestuff:String;
     var aawur:Int;
     var AmPm:String;
     var Hour12:Int;
+    static var delayy:Bool = false;
     static var tabbedOut:Bool = false;
     override function update(elapsed:Float) {
         // Moved it out here since I don't know where to go with the button arrangements
@@ -577,30 +587,14 @@ class WallpaperState extends FlxState {
                     btn.cd = false;
             }
         } else {
-            silly.y = FlxG.height * 0.575 + afkNote.height;
+            silly.y = FlxG.height * 0.15 + afkNote.height;
         }
-        secondsTotal = FlxMath.roundDecimal(FlxG.sound.music.time / 1000, 4);
-        if (secondsTotal % croshet >= 0 && secondsTotal % croshet <= 0.03 && bopPrefs) {
-            if (!delayy) {
-                if (startBop) {
-                    FlxTween.completeTweensOf(bopper);
-                    camBeat++;
-                    if (camBeat % 2 == 0) {
-                        camHUD.zoom = 1.01;
-                        FlxTween.tween(camHUD, {zoom: 1}, croshet*1.02, {ease: FlxEase.sineOut});
-                        if (FlxG.random.bool(2))
-                            bopper.loadGraphic("bulkAssets/heh.png");
-                        else bopper.loadGraphic("bulkAssets/bozo.png");
-                    }
-                    FlxTween.tween(bopper, {y: bopper.y - 7}, croshet / 2.04, {ease: FlxEase.expoOut, onComplete: (_) -> {
-                        FlxTween.tween(bopper, {y: FlxG.height / 2 - bopper.height/2}, croshet / 2.05, {ease: FlxEase.sineIn});
-                    }});
-                }
-                boopWay = !boopWay;
-                bopper.scale.set(0.9,0.9); //YES. IT. DOES.
-                FlxTween.tween(bopper.scale, {x: 0.75, y: 0.75}, croshet/1.5, {ease: FlxEase.quadOut});
+        if (music.isLoaded)
+        {
+            secondsTotal = FlxMath.roundDecimal(FlxG.sound.music.time / 1000, 4);
+            if (secondsTotal % croshet >= 0 && secondsTotal % croshet <= 0.03 && bopPrefs && !delayy) {
+                stepHit();
                 delayy = true;
-                new FlxTimer().start(croshet/4, (_) -> delayy = false);
             }
         }
             timestuff = Date.now().toString();
@@ -620,6 +614,33 @@ class WallpaperState extends FlxState {
             }
         }
     }
+    static var lastIcon:String;
+    public static var defaultIcon:String = Embed("bozo.png");
+    public static function stepHit() {
+        if (startBop) {
+            FlxTween.completeTweensOf(bopper);
+            camBeat++;
+            if (camBeat % 2 == 0) {
+                camHUD.zoom = 1.01;
+                FlxTween.tween(camHUD, {zoom: 1}, croshet*1.02, {ease: FlxEase.sineOut});
+                if (FlxG.random.bool(20)) {
+                    if (bopper.graphic.key == defaultIcon)
+                        bopper.loadGraphic(Embed("heh.png"));
+                }
+                else {
+                    if (bopper.graphic.key == Embed("heh.png"))
+                        bopper.loadGraphic(defaultIcon);
+                }
+                lastIcon = bopper.graphic.key;
+            }
+        }
+        boopWay = !boopWay;
+        bopper.scale.set(0.9,0.9); //YES. IT. DOES.
+        FlxTween.tween(bopper.scale, {x: 0.75, y: 0.75}, croshet/1.5, {ease: FlxEase.quadOut, onComplete: (_) -> delayy = false});
+        FlxTween.tween(bopper, {y: bopper.y - 7}, croshet / 2.04, {ease: FlxEase.expoOut, onComplete: (_) -> {
+            FlxTween.tween(bopper, {y: FlxG.height / 2 - bopper.height/2}, croshet / 2.05, {ease: FlxEase.sineIn});
+        }});
+    }
 
     static var updateArray:Array<haxe.Constraints.Function> = [];
     public static inline function bindToUpdate(callback:haxe.Constraints.Function) {
@@ -633,6 +654,15 @@ class WallpaperState extends FlxState {
             transition.loadGraphic(graphic, false, transitionSprite.frameWidth, transitionSprite.frameHeight);
         }
     }
+
+    public static function InitMusic():NewlyCachedSound {
+        return new NewlyCachedSound('bulkAssets/music/$Selection.ogg', function() {
+            FlxG.sound.music = new FlxSound().loadEmbedded('bulkAssets/music/$Selection.ogg', true, false, () -> camBeat = 0);
+            FlxG.sound.music.play();
+            FlxG.sound.music.volume = 0;
+            FlxTween.tween(FlxG.sound.music, {volume: 1}, 1.7, {onComplete: (_) -> startBop = true});
+        });
+    } 
 }
 
 inline function jsOrWin(jsVal:Dynamic, winVal:Dynamic):Dynamic {
